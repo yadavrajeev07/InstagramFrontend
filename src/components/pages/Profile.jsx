@@ -1,88 +1,101 @@
 import React, { useEffect, useContext, useState } from "react";
 import styled from "styled-components";
 import { FiSettings } from "react-icons/fi";
-import Topbar from "../Topbar";
-import axios from "axios";
 import { useParams } from "react-router-dom";
+import axios from "axios";
+
+import Topbar from "../Topbar";
 import Modal from "../UI/Modal";
 import EditProfile from "../EditProfile";
 import { AuthContext } from "../../contexts/AuthContext/AuthContext";
 import Intercept from "../../Tools/refrech";
 
-function Profile(props) {
-  const username = useParams().username;
+function Profile({ rerenderFeed, onChange }) {
+  const { username } = useParams();
   const { user: currentUser, dispatch } = useContext(AuthContext);
+
   const [posts, setPosts] = useState([]);
-  const [followed, setFollowed] = useState(true);
-  const [showEditProfile, setshowEditProfile] = useState(false);
-  const [user, setCurrentUser] = useState({
+  const [followed, setFollowed] = useState(false);
+  const [showEditProfile, setShowEditProfile] = useState(false);
+  const [user, setUser] = useState({
     followers: [],
     followings: [],
   });
+
+  /* ================= AXIOS JWT ================= */
   const axiosJWT = axios.create();
   Intercept(axiosJWT);
-  const hideEditProfileHandler = () => {
-    setshowEditProfile(false);
-  };
-  const showEditProfileHandler = (e) => {
-    e.preventDefault();
-    setshowEditProfile(true);
-  };
+
+  /* ================= FOLLOW STATE ================= */
   useEffect(() => {
-    setFollowed(currentUser.data.followings.includes(user?._id));
-  }, [currentUser.data.followings, user._id]);
+    if (user?._id && currentUser?.data?.followings) {
+      setFollowed(currentUser.data.followings.includes(user._id));
+    }
+  }, [user._id, currentUser.data.followings]);
+
+  /* ================= FETCH USER + POSTS ================= */
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        const userRes = await axios.get(
+          `http://localhost:8000/api/user/u/${username}`
+        );
+        setUser(userRes.data.user);
+
+        const postRes = await axios.get(
+          `http://localhost:8000/api/article/u/${username}`
+        );
+        setPosts(
+          postRes.data.sort(
+            (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+          )
+        );
+      } catch (err) {
+        console.error("Profile fetch error", err);
+      }
+    };
+
+    fetchProfile();
+  }, [username]);
+
+  /* ================= FOLLOW / UNFOLLOW ================= */
   const followHandler = async () => {
     try {
-      if (followed) {
-        await axiosJWT.put(
-          `http://localhost:8000/api/user/${username}/unfollow`,
-          {},
-          {
-            headers: { Authorization: "Bearer " + currentUser.accessToken },
-          }
-        );
-        dispatch({ type: "UNFOLLOW", payload: user._id });
-      } else {
-        await axiosJWT.put(
-          `http://localhost:8000/api/user/${username}/follow`,
-          {},
-          {
-            headers: { Authorization: "Bearer " + currentUser.accessToken },
-          }
-        );
-        dispatch({ type: "FOLLOW", payload: user._id });
-      }
-      setFollowed(!followed);
-    } catch (e) {}
+      const url = followed
+        ? `/api/user/${username}/unfollow`
+        : `/api/user/${username}/follow`;
+
+      await axiosJWT.put(
+        `http://localhost:8000${url}`,
+        {},
+        {
+          headers: {
+            Authorization: `Bearer ${currentUser.accessToken}`,
+          },
+        }
+      );
+
+      dispatch({
+        type: followed ? "UNFOLLOW" : "FOLLOW",
+        payload: user._id,
+      });
+
+      setFollowed((prev) => !prev);
+    } catch (err) {
+      console.error("Follow error", err);
+    }
   };
-  useEffect(() => {
-    const fetchUser = async () => {
-      const res = await axios.get(
-        "http://localhost:8000/api/user/u/" + username
-      );
-      setCurrentUser(res.data.user);
-      const pst = await axios.get(
-        "http://localhost:8000/api/article/u/" + username
-      );
-      setPosts(
-        pst.data.sort((p1, p2) => {
-          return new Date(p2.createdAt) - new Date(p1.createdAt);
-        })
-      );
-    };
-    fetchUser();
-  }, [username]);
+
   return (
     <>
       {showEditProfile && (
-        <Modal onClose={hideEditProfileHandler}>
-          <EditProfile onClose={hideEditProfileHandler} />
+        <Modal onClose={() => setShowEditProfile(false)}>
+          <EditProfile onClose={() => setShowEditProfile(false)} />
         </Modal>
       )}
-      <Topbar
-        rerenderFeed={props.rerenderFeed}
-        onChange={props.onChange}
-      ></Topbar>
+
+      <Topbar rerenderFeed={rerenderFeed} onChange={onChange} />
+
       <ProfileContainer>
         <div className="profileWrapper">
           <div className="profilePicture">
@@ -92,19 +105,21 @@ function Profile(props) {
               className="ProfilePictureImg"
             />
           </div>
+
           <div className="profileData">
             <div className="profileSettings">
-              <span className="profileSettingsUsername">{user.username}</span>
+              <span className="profileSettingsUsername">
+                {user.username}
+              </span>
+
               {currentUser.data.username === username ? (
                 <>
-                  <a
+                  <button
                     className="profileSettingsButton"
-                    onClick={showEditProfileHandler}
-                    href="/"
+                    onClick={() => setShowEditProfile(true)}
                   >
                     Edit profile
-                  </a>
-
+                  </button>
                   <FiSettings className="profileSettingsIcon" />
                 </>
               ) : (
@@ -116,20 +131,13 @@ function Profile(props) {
                 </button>
               )}
             </div>
+
             <div className="profileInfo">
-              <span className="profileInfoPost">
-                <span className="profileInfoNum"></span>
-                {posts.length} Posts
-              </span>
-              <span className="profileInfoFollowers">
-                <span className="profileInfoNum"></span>
-                {user.followers.length} followers
-              </span>
-              <span className="profileInfoFollowings">
-                <span className="profileInfoNum"></span>
-                {user.followings.length} followings
-              </span>
+              <span>{posts.length} Posts</span>
+              <span>{user.followers.length} Followers</span>
+              <span>{user.followings.length} Following</span>
             </div>
+
             <div className="profileBio">
               <span className="profileBioUsername">{user.username}</span>
               <span className="profileBioBio">{user.description}</span>
@@ -137,6 +145,7 @@ function Profile(props) {
           </div>
         </div>
       </ProfileContainer>
+
       <ProfilePosts>
         <div className="postsWrapper">
           {posts.map((p) => (
@@ -144,9 +153,8 @@ function Profile(props) {
               <div className="profilePost">
                 <img
                   src={
-                    p.imgurl
-                      ? p.imgurl
-                      : "http://localhost:3000/images/defaultpost.jpg"
+                    p.imgurl ||
+                    "http://localhost:3000/images/defaultpost.jpg"
                   }
                   alt=""
                   className="profilePostImg"
@@ -160,163 +168,4 @@ function Profile(props) {
   );
 }
 
-const ProfileContainer = styled.div`
-  display: flex;
-  width: 100%;
-  justify-content: center;
-  margin-top: 10px;
-  .profileWrapper {
-    display: flex;
-    width: 999px;
-    @media (max-width: 655px) {
-      flex-direction: column;
-    }
-  }
-  .profilePicture {
-    display: flex;
-    justify-content: center;
-    flex-grow: 1;
-  }
-  .ProfilePictureImg {
-    width: 180px;
-    height: 180px;
-    border-radius: 50%;
-    object-fit: cover;
-    @media (max-width: 655px) {
-      width: 30vw;
-      height: 30vw;
-      border-radius: 50%;
-      object-fit: cover;
-    }
-  }
-  .profileData {
-    flex-grow: 2;
-    padding: 10px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    @media (max-width: 655px) {
-      flex-basis: auto;
-      padding: 10px;
-      display: flex;
-      align-items: flex-start;
-      flex-direction: column;
-    }
-  }
-  .profileSettings {
-    display: flex;
-    height: 30px;
-    width: 100%;
-    align-items: flex-end;
-    @media (max-width: 655px) {
-      padding-bottom: 5px;
-    }
-  }
-  .profileSettingsUsername {
-    width: 280px;
-    font-size: 30px;
-    font-weight: 300;
-    @media (max-width: 655px) {
-      font-size: 25px;
-      width: 200px;
-    }
-  }
-  .profileSettingsButton {
-    display: block;
-    font-size: 14px;
-    border: 1px solid black;
-    border-radius: 4px;
-    text-decoration: none;
-    padding: 5px 9px;
-    box-sizing: border-box;
-    color: black;
-    cursor: pointer;
-  }
-  .profileSettingsButton:visited {
-    text-decoration: none;
-  }
-  .profileSettingsIcon {
-    padding-left: 10px;
-    cursor: pointer;
-    font-size: 28px;
-  }
-  .profileInfo {
-    display: flex;
-  }
-  .profileInfoPost {
-    padding-right: 30px;
-  }
-  .profileInfoFollowers {
-    padding-right: 30px;
-  }
-  .profileInfoFollowings {
-  }
-  .profileInfoNum {
-    font-weight: bold;
-  }
-  .profileBio {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-around;
-  }
-  .profileBioUsername {
-    font-size: 18px;
-    font-weight: bold;
-  }
-  .profileBioBio {
-    font-size: 15px;
-    font-weight: 300;
-    max-width: 400px;
-    text-align: justify;
-  }
-  .rightbarFollowButton {
-    margin-top: 30px;
-    /* margin-bottom: 10px; */
-    border: none;
-    background-color: #1872f2;
-    color: white;
-    border-radius: 5px;
-    padding: 5px 10px;
-    display: flex;
-    align-items: center;
-    font-size: 16px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  .rightbarFollowButton:focus {
-    outline: none;
-  }
-`;
-
-const ProfilePosts = styled.div`
-  display: flex;
-  width: 100%;
-  justify-content: center;
-  margin-top: 10px;
-  .postsWrapper {
-    display: flex;
-    width: 999px;
-    flex-wrap: wrap;
-  }
-  .profilePostWrapper {
-    aspect-ratio: 1 / 1;
-    flex-grow: 1;
-    width: 33.33%;
-    max-width: 33.33%;
-    display: flex;
-  }
-  .profilePost {
-    width: 100%;
-    height: 100%;
-    padding: 1%;
-    justify-content: center;
-  }
-  .profilePostImg {
-    width: 100%;
-    height: 100%;
-    object-fit: fill;
-    display: block;
-  }
-`;
 export default Profile;

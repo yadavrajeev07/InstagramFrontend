@@ -1,20 +1,19 @@
-import React, { useState } from "react";
+import React from "react";
 import styled from "styled-components";
+
+import Topbar from "../Topbar";
 import Feed from "../Feed";
 import Rightbar from "../Rightbar";
-import Topbar from "../Topbar";
 
 import "react-notifications/lib/notifications.css";
 
-function Home(props) {
+function Home({ rerenderFeed, onChange }) {
   return (
     <>
-      <Topbar
-        rerenderFeed={props.rerenderFeed}
-        onChange={props.onChange}
-      ></Topbar>
+      <Topbar rerenderFeed={rerenderFeed} onChange={onChange} />
+
       <HomeContainer>
-        <Feed rerenderFeed={props.rerenderFeed} onChange={props.onChange} />
+        <Feed rerenderFeed={rerenderFeed} onChange={onChange} />
         <Rightbar />
       </HomeContainer>
     </>
@@ -23,8 +22,15 @@ function Home(props) {
 
 export default Home;
 
+/* ================== STYLED COMPONENT ================== */
+
 const HomeContainer = styled.div`
   display: flex;
   width: 100%;
   justify-content: center;
+  gap: 24px;
+
+  @media (max-width: 900px) {
+    justify-content: flex-start;
+  }
 `;
